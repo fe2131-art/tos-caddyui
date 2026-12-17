@@ -1,0 +1,117 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # CaddyUI: self-hosted web UI for managing Caddy web servers
+    # (proxy hosts, redirections, SSL certificates, advanced
+    # routes), packaged unmodified from the official
+    # applegater/caddyui Docker Hub image, version-pinned to
+    # v2.78.1 for amd64 and arm64 (verified from the Docker Hub
+    # tag API 2026-12-17; manifest-list digest
+    # sha256:b9e0ab617d757bd1428b3955befef66959e5badb1368c7bb99b83095a3b20a4f,
+    # amd64
+    # sha256:13b7e30aca5aed426689743198cffe3eac73988b71fefac3a2d09c4f66c25ed8,
+    # arm64
+    # sha256:dbff247d420e83e5163a4cc421b702b9fffec570ed6b9f15d5e45aa4e1bdd0dd),
+    # not latest. Apache-2.0 licensed (see upstream-LICENSE.txt)
+    # and the CaddyUI and Caddy names are trademarks of their
+    # owners (see the .lang, disclosed in all 26 languages).
+    # One container, one published port: only the web UI (8080
+    # inside the container, plain HTTP) is published, at
+    # <NAS>:19430. No Caddy server is bundled in this package:
+    # you must already run a Caddy server of your own and point
+    # CaddyUI at its admin API (the image default is
+    # http://caddy:2019; change it under System -> Caddy
+    # Servers). Without a reachable Caddy server the UI still
+    # opens, but there is nothing to manage. No external
+    # database is used: the default is embedded SQLite
+    # (/data/caddyui.db, see below).
+    image: applegater/caddyui:v2.78.1
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The TOS data folder holds everything that must persist:
+    # the SQLite database (caddyui.db), accounts, settings and
+    # the managed Caddy configuration. It is mounted at /data,
+    # the path the image already uses (CADDYUI_DB=/data/caddyui.db
+    # is set in the image; /data is pre-created owned by uid
+    # 10001). BACK UP the data folder and keep it private:
+    # anyone who can read it can read every account, setting and
+    # stored credential (DNS API tokens, OIDC secrets, SMTP
+    # passwords) for the Caddy servers you manage. Deleting the
+    # app data folder deletes all accounts, settings and managed
+    # configuration. There is no password file to delete for a
+    # reset: the first administrator is created in the setup
+    # wizard (see below), so use the password reset in the web
+    # UI instead.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/data
+    # Web UI only (8080 inside the container, plain HTTP) at
+    # <NAS>:19430. There is no default account and no default
+    # password: on first start, create the first administrator
+    # account in the account setup wizard. Administrator TOTP
+    # is optional and can be enabled in the first-run steps;
+    # save the recovery codes. Optional OIDC sign-in, SMTP
+    # notifications, webhooks and DNS-provider credentials are
+    # all off unless you configure them. Traffic is plain
+    # unencrypted HTTP, so use it only on a trusted LAN and
+    # never expose it to the internet (see the .lang, disclosed
+    # in all 26 languages). This is the only published port.
+    # The visitor-analytics ingest listener (9019 inside the
+    # container) is disabled with CADDYUI_INGEST_LISTEN below
+    # and is NOT published here.
+    ports:
+      - "19430:8080"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - no_proxy=127.0.0.1,localhost
+      # CADDYUI_INGEST_LISTEN is deliberately EMPTY: the
+      # upstream default :9019 binds the structured Caddy log
+      # ingest listener (visitor analytics, certificate
+      # lifecycle, temporary runtime streams) on all interfaces
+      # inside the container. This package does not publish
+      # 9019, and the ingest listener is not needed to manage
+      # Caddy servers, so it is disabled entirely per the
+      # upstream README ("set empty to disable all three").
+      # If ingest is ever needed, set an explicit address
+      # instead of re-enabling the :9019 default.
+      - CADDYUI_INGEST_LISTEN=
+      # NOTE: CADDY_ADMIN_URL is deliberately NOT set here.
+      # The image default is http://caddy:2019, which points at
+      # a sibling Caddy container that this single-container
+      # package does not provide. Point CaddyUI at the admin API
+      # of a Caddy server you run yourself, under System ->
+      # Caddy Servers in the web UI. Do NOT write a literal
+      # address here: the package cannot know where your Caddy
+      # server runs.
+      # NOTE: CADDYUI_DB is deliberately NOT set here. The image
+      # already sets CADDYUI_DB=/data/caddyui.db, which is the
+      # mounted TOS data folder (see above).
+    # user: "10001:10001" is DELIBERATE (V1 remediation). The
+    # image's own Dockerfile ends with USER 10001 (a dedicated
+    # caddyui user created with uid/gid 10001), and the data
+    # directory /data is pre-created owned by 10001:10001. The
+    # app performs no chown/su/gosu (single static Go binary in
+    # a scratch image, verified from the upstream Dockerfile)
+    # and fails fast if /data is not writable by the running
+    # uid. No privileged mode, host networking or device access
+    # is needed. This non-root user is disclosed in the .lang in
+    # all 26 languages and in the submission Remarks.
+    user: "10001:10001"
+    # NO custom entrypoint (deliberate). The image is scratch:
+    # it ships no shell, so no wrapper script can run inside
+    # it. The image default ENTRYPOINT (/app/caddyui) is used
+    # unchanged, and the first administrator is created by the
+    # user in the setup wizard as described above (no generated
+    # password file, no literal credential anywhere in this
+    # file).
+    # NO healthcheck (deliberate, see AppSpec
+    # healthcheck_exemption). The image ships no HEALTHCHECK,
+    # no shell and no probe tool (no curl/wget), and the binary
+    # has no documented probe mode or health endpoint, so no
+    # in-container probe can exist. Service start is verified by
+    # the live boot check instead (see the research record).
+
+x-app-meta:
+  web:
+    port: 19430
+    protocol: http

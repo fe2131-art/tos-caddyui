@@ -57,24 +57,28 @@ services:
     # never expose it to the internet (see the .lang, disclosed
     # in all 26 languages). This is the only published port.
     # The visitor-analytics ingest listener (9019 inside the
-    # container) is disabled with CADDYUI_INGEST_LISTEN below
-    # and is NOT published here.
+    # container) is bound to the container loopback only with
+    # CADDYUI_INGEST_LISTEN below and is NOT published here.
     ports:
       - "19430:8080"
     environment:
       - TZ=${TZ:-Asia/Shanghai}
       - no_proxy=127.0.0.1,localhost
-      # CADDYUI_INGEST_LISTEN is deliberately EMPTY: the
+      # CADDYUI_INGEST_LISTEN is deliberately LOOPBACK-ONLY: the
       # upstream default :9019 binds the structured Caddy log
       # ingest listener (visitor analytics, certificate
       # lifecycle, temporary runtime streams) on all interfaces
-      # inside the container. This package does not publish
-      # 9019, and the ingest listener is not needed to manage
-      # Caddy servers, so it is disabled entirely per the
-      # upstream README ("set empty to disable all three").
-      # If ingest is ever needed, set an explicit address
-      # instead of re-enabling the :9019 default.
-      - CADDYUI_INGEST_LISTEN=
+      # inside the container, and the ingest listener has no
+      # authentication (upstream README: "Do not publish the
+      # ingest listener to the internet"). An EMPTY value was
+      # tested live and does NOT disable the listener (the app
+      # still logs "ingest listening on :9019"), so this package
+      # binds it to 127.0.0.1 instead: reachable only from
+      # inside the container itself, and NOT published here.
+      # If ingest is ever needed, point a Caddy at the loopback
+      # address from inside the same container network instead
+      # of re-enabling the :9019 default.
+      - CADDYUI_INGEST_LISTEN=127.0.0.1:9019
       # NOTE: CADDY_ADMIN_URL is deliberately NOT set here.
       # The image default is http://caddy:2019, which points at
       # a sibling Caddy container that this single-container
